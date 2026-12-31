@@ -1,0 +1,67 @@
+"""Read-only BLE compatibility inspector for a user-selected nearby AmiiboLink."""
+import argparse
+import asyncio
+import json
+from pathlib import Path
+
+PROFILE = json.loads(Path(__file__).with_name("profile.json").read_text())
+
+
+def decode_field(raw, format_):
+    if format_ == "percent":
+        return f"{raw[0]}%" if len(raw) == 1 and raw[0] <= 100 else None
+    return bytes(raw).decode("utf-8", errors="replace").strip("\x00").strip() or None
+
+
+def matches(name):
+    return bool(name and name.casefold() in {n.casefold() for n in PROFILE["names"]})
+
+
+async def inspect(client, name):
+    result = {"device": name, "services": [], "information": {}}
+    available = {}
+    for spec in PROFILE["services"]:
+        service = client.services.get_service(spec["uuid"])
+        available[spec["name"]] = service
+        result["services"].append({
+            "name": spec["name"], "status": "present" if service else "not found",
+            "characteristics": len(service.characteristics) if service else 0,
+        })
+    for field in PROFILE["fields"]:
+        service = available[field["service"]]
+        char = service.get_characteristic(field["uuid"]) if service else None
+        value = None
+        if char and "read" in char.properties:
+            try:
+                value = decode_field(await asyncio.wait_for(client.read_gatt_char(char), 3), field["format"])
+            except Exception:
+                value = None
+        result["information"][field["name"]] = value
+    return result
+
+
+async def main(timeout):
+    from bleak import BleakClient, BleakScanner
+    candidates = []
+    for device, advertisement in (await BleakScanner.discover(timeout=timeout, return_adv=True)).values():
+        name = advertisement.local_name or device.name
+        if matches(name):
+            candidates.append((device, name))
+    if len(candidates) != 1:
+        raise RuntimeError("No matching device found; wake your device and try again." if not candidates
+                           else "Multiple matching devices found; move away from other devices and retry.")
+    device, name = candidates[0]
+    async with BleakClient(device, timeout=15) as client:
+        return await inspect(client, name)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--timeout", type=float, default=15, help="Scan seconds (1–60)")
+    args = parser.parse_args()
+    if not 1 <= args.timeout <= 60:
+        parser.error("--timeout must be between 1 and 60")
+    try:
+        print(json.dumps(asyncio.run(main(args.timeout)), ensure_ascii=False, indent=2))
+    except Exception as error:
+        parser.exit(1, f"Unable to inspect device: {error}\n")
