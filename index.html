@@ -11,11 +11,11 @@
     <header><span class="eyebrow">BLE / DIAGNOSTICS</span><h1>AmiiboLink</h1><p>Inspect the capabilities of your device without changing its configuration.</p></header>
     <section class="panel connection">
       <div><small>Connection</small><h2 id="device">No device connected</h2><p id="status" role="status">Wake your device to begin.</p></div>
-      <div class="actions"><button id="connect">Connect</button><button id="disconnect" disabled>Disconnect</button></div>
+      <div class="actions"><button id="connect">Connect</button><button id="refresh" disabled>Refresh</button><button id="disconnect" disabled>Disconnect</button></div>
     </section>
-    <section class="panel"><h2>Public services</h2><div id="services" class="rows"><p class="muted">Connect to discover available services.</p></div></section>
+    <section class="panel"><div class="section-header"><h2>Public services</h2><button id="export" disabled>Export JSON</button></div><div id="services" class="rows"><p class="muted">Connect to discover available services.</p></div></section>
     <section class="panel"><h2>Device information</h2><dl id="information" class="rows"><p class="muted">Only standardized device information is read.</p></dl></section>
-    <footer>Read-only diagnostics · No firmware changes, card data reads or writes.</footer>
+    <footer><span id="checked"></span><br>Read-only diagnostics · No firmware changes, card data reads or writes.</footer>
   </main>
   <script type="module" src="web/app.js"></script>
 </body>

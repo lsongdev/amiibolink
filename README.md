@@ -8,7 +8,7 @@ Cross-platform read-only BLE device inspector: native Web Bluetooth and Python/B
 python3 -m http.server 8769 --bind 127.0.0.1
 ```
 
-Open http://localhost:8769/ in Chrome or Edge on a Web Bluetooth-capable computer. Select your nearby device via the browser's chooser. No backend or bundler is needed.
+Open http://localhost:8769/ in Chrome or Edge on a Web Bluetooth-capable computer. Select your nearby device via the browser's chooser. Refresh repeats the read-only inspection without reconnecting; Export JSON saves the latest diagnostic report locally. No backend or bundler is needed.
 
 ## Python
 
@@ -17,6 +17,8 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 python client.py
+# Optional human-readable output:
+python client.py --format text
 ```
 
 The CLI discovers matching device names, requires exactly one nearby match, and produces JSON. Close other apps connected to the device before scanning. The two clients share `profile.json`, which lists only the known public services and standardized information fields.

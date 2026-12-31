@@ -2,6 +2,7 @@
 import argparse
 import asyncio
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 
 PROFILE = json.loads(Path(__file__).with_name("profile.json").read_text())
@@ -17,8 +18,26 @@ def matches(name):
     return bool(name and name.casefold() in {n.casefold() for n in PROFILE["names"]})
 
 
+def summarize_properties(characteristics):
+    flags = ("read", "write", "write-without-response", "notify", "indicate")
+    return {flag: sum(flag in char.properties for char in characteristics) for flag in flags}
+
+
+def format_report(report):
+    lines = [report["device"], f"Checked: {report['checked_at']}", "", "Public services"]
+    for service in report["services"]:
+        lines.append(f"  {service['name']}: {service['status']}")
+        if service["status"] == "present":
+            counts = ", ".join(f"{key}={value}" for key, value in service["capabilities"].items() if value)
+            lines.append(f"    {service['characteristics']} characteristics" + (f" ({counts})" if counts else ""))
+    lines.append("\nDevice information")
+    for key, value in report["information"].items():
+        lines.append(f"  {key}: {value if value is not None else 'Not exposed'}")
+    return "\n".join(lines)
+
+
 async def inspect(client, name):
-    result = {"device": name, "services": [], "information": {}}
+    result = {"device": name, "checked_at": datetime.now(timezone.utc).isoformat(), "services": [], "information": {}}
     available = {}
     for spec in PROFILE["services"]:
         service = client.services.get_service(spec["uuid"])
@@ -26,6 +45,7 @@ async def inspect(client, name):
         result["services"].append({
             "name": spec["name"], "status": "present" if service else "not found",
             "characteristics": len(service.characteristics) if service else 0,
+            "capabilities": summarize_properties(service.characteristics) if service else {},
         })
     for field in PROFILE["fields"]:
         service = available[field["service"]]
@@ -58,10 +78,12 @@ async def main(timeout):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--timeout", type=float, default=15, help="Scan seconds (1–60)")
+    parser.add_argument("--format", choices=("json", "text"), default="json", help="Output format")
     args = parser.parse_args()
     if not 1 <= args.timeout <= 60:
         parser.error("--timeout must be between 1 and 60")
     try:
-        print(json.dumps(asyncio.run(main(args.timeout)), ensure_ascii=False, indent=2))
+        report = asyncio.run(main(args.timeout))
+        print(format_report(report) if args.format == "text" else json.dumps(report, ensure_ascii=False, indent=2))
     except Exception as error:
         parser.exit(1, f"Unable to inspect device: {error}\n")

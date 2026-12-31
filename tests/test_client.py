@@ -1,6 +1,7 @@
 import asyncio
 import unittest
-from client import decode_field, inspect, matches
+from client import decode_field, inspect, matches, summarize_properties, format_report
+from types import SimpleNamespace
 
 class EmptyServices:
     def get_service(self, uuid):
@@ -26,3 +27,16 @@ class Tests(unittest.TestCase):
         result = asyncio.run(inspect(FakeClient(), "amiibolink"))
         self.assertTrue(all(s["status"] == "not found" for s in result["services"]))
         self.assertTrue(all(v is None for v in result["information"].values()))
+
+    def test_metadata_only_with_nus(self):
+        chars = [SimpleNamespace(properties=["write", "write-without-response"]),
+                 SimpleNamespace(properties=["notify"])]
+        service = SimpleNamespace(characteristics=chars)
+        client = FakeClient()
+        client.services = SimpleNamespace(get_service=lambda uuid: service if uuid.startswith("6e400001") else None)
+        report = asyncio.run(inspect(client, "amiibolink"))
+        first = report["services"][0]
+        self.assertEqual(first["capabilities"]["notify"], 1)
+        self.assertEqual(first["capabilities"]["write"], 1)
+        self.assertEqual(first["capabilities"]["read"], 0)
+        self.assertIn("Not exposed", format_report(report))
